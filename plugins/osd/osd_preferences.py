@@ -14,57 +14,74 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
+from gi.repository import Gdk
 import os
-import sys
 
+from xl.main import exaile
 from xl.nls import gettext as _
 from xlgui.preferences import widgets
 
+from alphacolor import (
+    AlphaColor,
+    alphacolor_parse
+)
 
 name = _('On Screen Display')
 basedir = os.path.dirname(os.path.realpath(__file__))
 ui = os.path.join(basedir, "osd_preferences.ui")
 icon = 'dialog-information'
 
-
-OSDPLUGIN = None
-
-
-def page_enter(_preferencesdialog):
+def page_enter(preferences_dialog):
     """
         Shows a preview of the OSD
     """
-    OSDPLUGIN.make_osd_editable(True)
+    # XXX: Ugly but the only way to get the proper
+    # instance, just plugins.osd.OSDWINDOW is always None
+    OSDWINDOW = exaile().plugins.enabled_plugins['osd'].OSDWINDOW
+    OSDWINDOW.props.autohide = False
+    OSDWINDOW.show()
 
-
-def page_leave(_preferencesdialog):
+def page_leave(preferences_dialog):
     """
         Hides the OSD preview
     """
-    OSDPLUGIN.make_osd_editable(False)
-
+    OSDWINDOW = exaile().plugins.enabled_plugins['osd'].OSDWINDOW
+    OSDWINDOW.props.autohide = True
+    OSDWINDOW.hide()
 
 class ShowProgressPreference(widgets.CheckPreference):
     name = 'plugin/osd/show_progress'
     default = True
 
-
 class DisplayDurationPreference(widgets.SpinPreference):
     name = 'plugin/osd/display_duration'
     default = 4
 
-
-class BackgroundPreference(widgets.RGBAButtonPreference):
+class BackgroundPreference(widgets.ColorButtonPreference):
     name = 'plugin/osd/background'
-    default = 'rgba(18, 18, 18, 0.8)'
+    default = '#333333cc'
 
     def __init__(self, preferences, widget):
-        widgets.RGBAButtonPreference.__init__(self, preferences, widget)
-        if sys.platform.startswith("win32"):
-            # Setting opacity on Windows crashes with segfault,
-            # see https://bugzilla.gnome.org/show_bug.cgi?id=674449
-            widget.set_use_alpha(False)
+        widgets.ColorButtonPreference.__init__(self, preferences, widget)
+        self.widget.set_use_alpha(True)
 
+    def _set_value(self):
+        color = alphacolor_parse(
+            self.preferences.settings.get_option(self.name, self.default))
+
+        self.widget.set_color(Gdk.Color(color.red, color.green, color.blue))
+        self.widget.set_alpha(color.alpha)
+
+    def _get_value(self):
+        color = self.widget.get_color()
+        color = AlphaColor(
+            color.red,
+            color.green,
+            color.blue,
+            self.widget.get_alpha()
+        )
+
+        return str(color)
 
 class FormatPreference(widgets.TextViewPreference):
     name = 'plugin/osd/format'
@@ -72,10 +89,10 @@ class FormatPreference(widgets.TextViewPreference):
                 'by $artist\n'
                 'from $album')
 
-
 class BorderRadiusPreference(widgets.SpinPreference):
     name = 'plugin/osd/border_radius'
     default = 10
 
     def _get_value(self):
         return self.widget.get_value_as_int()
+
